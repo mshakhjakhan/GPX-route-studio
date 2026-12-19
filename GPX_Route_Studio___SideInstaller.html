@@ -1,0 +1,1250 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>GPX Route Studio — SideInstaller</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #0b1120;
+      color: #e2e8f0;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    #map {
+      height: 430px;
+      width: 100%;
+      border-radius: 0.9rem;
+      background: #0f172a;
+      z-index: 1;
+    }
+    @media (min-width: 1024px) {
+      #map {
+        height: 540px;
+      }
+    }
+    .map-dark .leaflet-tile-pane {
+      filter: invert(0.92) hue-rotate(180deg) brightness(0.92) contrast(0.94);
+    }
+    .leaflet-control-attribution {
+      font-size: 10px !important;
+      background: rgba(15, 23, 42, 0.78) !important;
+      color: #94a3b8 !important;
+    }
+    .leaflet-control-attribution a {
+      color: #60a5fa !important;
+    }
+    .wp-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      background: #2563eb;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 12px;
+      border: 2px solid #f8fafc;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+    }
+    .wp-badge.start {
+      background: #10b981;
+    }
+    .wp-badge.end {
+      background: #f43f5e;
+    }
+    .me-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 9999px;
+      background: #2563eb;
+      border: 3px solid #ffffff;
+      box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.35), 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .sim-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 9999px;
+      background: #38bdf8;
+      border: 3px solid #ffffff;
+      box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.28), 0 2px 10px rgba(0, 0, 0, 0.5);
+    }
+    input[type="range"] {
+      accent-color: #3b82f6;
+    }
+    .toast-enter {
+      animation: fadeUp 0.18s ease-out;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100">
+  <div class="max-w-7xl mx-auto px-3 sm:px-5 py-4 space-y-4">
+    <!-- Top Header -->
+    <header class="flex flex-wrap items-center justify-between gap-3 bg-slate-900/90 border border-slate-800 rounded-2xl px-4 py-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5 text-blue-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z"></path>
+            <circle cx="12" cy="11" r="2.5"></circle>
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">GPX Route Studio</h1>
+          <p class="text-xs text-slate-400 truncate">SideInstaller Location Spoofing uchun GPX 1.1 generator</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="btnMapTheme" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+          Tungi xarita: Yoqilgan
+        </button>
+        <button id="btnImportGpx" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+          GPX yuklash
+        </button>
+        <input id="gpxFileInput" type="file" accept=".gpx,.xml" class="hidden">
+        <button id="btnExportHeader" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm transition">
+          GPX yuklab olish
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+      <!-- Map Column -->
+      <section class="lg:col-span-7 xl:col-span-8 space-y-3">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-3">
+          <!-- Coordinate / Quick Tools -->
+          <div class="flex flex-col sm:flex-row gap-2">
+            <input id="coordInput" type="text" placeholder="Koordinata qo‘shish: 41.29950, 69.24010" class="flex-1 min-w-0 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500">
+            <div class="flex gap-2 shrink-0">
+              <button id="btnAddCoord" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 transition">
+                + Nuqta
+              </button>
+              <button id="btnUndo" type="button" class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+                Orqaga
+              </button>
+              <button id="btnReverse" type="button" class="px-3 py-2 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+                A⇄B
+              </button>
+              <button id="btnClear" type="button" class="px-3 py-2 rounded-xl text-xs font-medium bg-rose-950/70 hover:bg-rose-900/70 border border-rose-800/70 text-rose-200 transition">
+                Tozalash
+              </button>
+            </div>
+          </div>
+
+          <!-- Map -->
+          <div id="mapWrap" class="map-dark relative rounded-2xl overflow-hidden border border-slate-800">
+            <div id="map"></div>
+            <button id="btnLocate" type="button" title="Mening joyim" aria-label="Mening joyim" class="absolute bottom-4 right-3 z-[500] w-10 h-10 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-600/80 text-sky-400 shadow-lg flex items-center justify-center transition">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <line x1="12" y1="2" x2="12" y2="5"></line>
+                <line x1="12" y1="19" x2="12" y2="22"></line>
+                <line x1="2" y1="12" x2="5" y2="12"></line>
+                <line x1="19" y1="12" x2="22" y2="12"></line>
+              </svg>
+            </button>
+          </div>
+
+          <!-- Route Stats Strip -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2">
+              <div class="text-[11px] text-slate-400">Masofa</div>
+              <div id="statDist" class="text-sm font-semibold text-white">0 m</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2">
+              <div class="text-[11px] text-slate-400">Umumiy vaqt</div>
+              <div id="statDur" class="text-sm font-semibold text-white">00:00</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2">
+              <div class="text-[11px] text-slate-400">GPX nuqtalar</div>
+              <div id="statPts" class="text-sm font-semibold text-white">0</div>
+            </div>
+            <div class="bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2">
+              <div class="text-[11px] text-slate-400">Rejim / Tezlik</div>
+              <div id="statSpeed" class="text-sm font-semibold text-sky-400">5.0 km/soat</div>
+            </div>
+          </div>
+
+          <!-- Playback Simulation Bar -->
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xl px-3 py-2.5 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <button id="btnPlay" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+                  Simulyatsiya
+                </button>
+                <button id="btnPlayReset" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+                  Qayta
+                </button>
+                <select id="playMult" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+                  <option value="1">1x</option>
+                  <option value="2">2x</option>
+                  <option value="5" selected>5x</option>
+                  <option value="10">10x</option>
+                  <option value="25">25x</option>
+                </select>
+              </div>
+              <div class="text-xs text-slate-400 font-mono" id="playReadout">00:00 / 00:00</div>
+            </div>
+            <input id="playScrubber" type="range" min="0" max="0" value="0" class="w-full h-1.5 cursor-pointer">
+            <div class="flex flex-wrap items-center justify-between text-[11px] text-slate-400 font-mono gap-2">
+              <span id="playCoord">Koordinata: —</span>
+              <span id="playInstantSpeed">Tezlik: —</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Waypoints List -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Oraliq nuqtalar (xaritada surish mumkin)</h2>
+            <span id="wpCountBadge" class="text-[11px] text-slate-400">0 ta</span>
+          </div>
+          <div id="wpList" class="space-y-1.5 max-h-48 overflow-y-auto scrollbar-thin pr-1"></div>
+        </div>
+      </section>
+
+      <!-- Controls Column -->
+      <aside class="lg:col-span-5 xl:col-span-4 space-y-3">
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-3 space-y-3">
+          <!-- Tabs -->
+          <div class="grid grid-cols-3 gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
+            <button type="button" data-tab="route" class="tab-btn px-2 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white transition">Sozlamalar</button>
+            <button type="button" data-tab="saved" class="tab-btn px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">Saqlangan</button>
+            <button type="button" data-tab="xml" class="tab-btn px-2 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:bg-slate-800 transition">GPX kod</button>
+          </div>
+
+          <!-- Tab: Route Settings -->
+          <div id="tab-route" class="space-y-3">
+            <!-- Routing Type -->
+            <div class="space-y-1.5">
+              <label class="text-xs font-medium text-slate-300">Marshrut turi</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button id="modeStraight" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold border border-blue-500 bg-blue-600/20 text-blue-200 transition">
+                  To‘g‘ri chiziq
+                </button>
+                <button id="modeRoad" type="button" class="px-3 py-2 rounded-xl text-xs font-medium border border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800 transition">
+                  Yo‘l bo‘ylab (OSRM)
+                </button>
+              </div>
+              <div id="roadProfileRow" class="grid grid-cols-3 gap-1.5 hidden">
+                <button type="button" data-osrm="foot" class="osrm-btn px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600/30 border border-blue-500 text-blue-200">Piyoda</button>
+                <button type="button" data-osrm="bike" class="osrm-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-slate-950 border border-slate-700 text-slate-300">Velosiped</button>
+                <button type="button" data-osrm="car" class="osrm-btn px-2 py-1.5 rounded-lg text-[11px] font-medium bg-slate-950 border border-slate-700 text-slate-300">Avto</button>
+              </div>
+              <p id="routeStatus" class="text-[11px] text-slate-400">Xaritaga bosib yangi nuqta qo‘shing.</p>
+            </div>
+
+            <!-- Speed Presets -->
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-medium text-slate-300" for="speedSlider">Tezlik (km/soat)</label>
+                <input id="speedNumber" type="number" min="1" max="120" step="0.5" value="5" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-xs text-right text-white">
+              </div>
+              <input id="speedSlider" type="range" min="1" max="120" step="0.5" value="5" class="w-full h-1.5 cursor-pointer">
+              <div class="grid grid-cols-5 gap-1">
+                <button type="button" data-speed="5" class="spd-chip px-1 py-1 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">5</button>
+                <button type="button" data-speed="10" class="spd-chip px-1 py-1 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">10</button>
+                <button type="button" data-speed="18" class="spd-chip px-1 py-1 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">18</button>
+                <button type="button" data-speed="40" class="spd-chip px-1 py-1 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">40</button>
+                <button type="button" data-speed="60" class="spd-chip px-1 py-1 rounded-lg text-[11px] bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">60</button>
+              </div>
+            </div>
+
+            <!-- Total Time Override (matches app.py rtotal) -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <label class="text-xs font-medium text-slate-300" for="totalTimeInput">Umumiy vaqt (daq.son, ixtiyoriy)</label>
+                <span class="text-[11px] text-slate-500">masalan: 2.30</span>
+              </div>
+              <input id="totalTimeInput" type="text" inputmode="decimal" placeholder="avto (tezlik bo‘yicha)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500">
+            </div>
+
+            <!-- Timing & Realism -->
+            <div class="grid grid-cols-2 gap-2.5">
+              <div class="space-y-1">
+                <label class="text-[11px] text-slate-400" for="stepSecInput">Nuqta oralig‘i (soniya)</label>
+                <input id="stepSecInput" type="number" min="0.5" max="10" step="0.5" value="1" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+              </div>
+              <div class="space-y-1">
+                <label class="text-[11px] text-slate-400" for="holdEndInput">Bosh/oxirida kutish (s)</label>
+                <input id="holdEndInput" type="number" min="0" max="300" step="1" value="3" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+              </div>
+              <div class="space-y-1">
+                <label class="text-[11px] text-slate-400" for="jitterInput">Mikro-tebranish (m)</label>
+                <input id="jitterInput" type="number" min="0" max="5" step="0.2" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+              </div>
+              <div class="space-y-1">
+                <label class="text-[11px] text-slate-400" for="varPctInput">Tezlik tebranishi (±%)</label>
+                <input id="varPctInput" type="number" min="0" max="25" step="1" value="0" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+              </div>
+            </div>
+
+            <!-- Round-trip toggle -->
+            <label class="flex items-center justify-between gap-3 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 cursor-pointer">
+              <div>
+                <div class="text-xs font-medium text-slate-200">Qaytish marshruti (A → B → A)</div>
+                <div class="text-[11px] text-slate-400">Oxiriga yetib, boshlang‘ich nuqtaga qaytadi</div>
+              </div>
+              <input id="loopToggle" type="checkbox" class="w-4 h-4 accent-blue-600">
+            </label>
+
+            <!-- Route Name & Export/Save -->
+            <div class="space-y-2 pt-1 border-t border-slate-800">
+              <input id="routeNameInput" type="text" placeholder="Fayl / marshrut nomi" value="toshkent_route" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500">
+              <div class="grid grid-cols-2 gap-2">
+                <button id="btnSaveRoute" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 transition">
+                  Saqlash
+                </button>
+                <button id="btnExportMain" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white transition">
+                  .GPX yuklab olish
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Saved Routes -->
+          <div id="tab-saved" class="hidden space-y-2.5">
+            <div class="text-xs text-slate-400">Brauzer xotirasida saqlanadi (lokal).</div>
+            <div id="savedList" class="space-y-2 max-h-[420px] overflow-y-auto scrollbar-thin pr-1"></div>
+          </div>
+
+          <!-- Tab: XML Preview -->
+          <div id="tab-xml" class="hidden space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs text-slate-400">GPX 1.1 kodi</span>
+              <button id="btnCopyXml" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 transition">
+                Nusxalash
+              </button>
+            </div>
+            <textarea id="xmlPreview" readonly class="w-full h-80 bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-[11px] font-mono text-emerald-300 focus:outline-none"></textarea>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="hidden fixed bottom-4 left-1/2 -translate-x-1/2 z-[9999] bg-slate-900 border border-slate-700 text-slate-100 text-xs font-medium px-4 py-2 rounded-full shadow-lg"></div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "gpx_route_studio_saved_v1";
+      const INITIAL_WPS = [
+        [41.29950, 69.24010],
+        [41.30050, 69.24120]
+      ];
+
+      const state = {
+        waypoints: INITIAL_WPS.map(p => [...p]),
+        routeMode: "straight", // "straight" | "road"
+        osrmProfile: "foot",   // "foot" | "bike" | "car"
+        roadCoords: null,      // cached OSRM [lat, lon][]
+        speedKmh: 5,
+        totalTimeRaw: "",
+        stepSec: 1,
+        holdEndSec: 3,
+        jitterM: 0,
+        varPct: 0,
+        loop: false,
+        darkMap: true,
+        track: [],             // [{lat, lon, t, speedKmh}]
+        gpxXml: "",
+        savedRoutes: [],
+        playTimer: null,
+        playIdx: 0,
+        playing: false
+      };
+
+      const $ = id => document.getElementById(id);
+
+      let toastTimer = null;
+      function showToast(msg, isErr = false) {
+        const el = $("toast");
+        el.textContent = msg;
+        el.className = "fixed bottom-4 left-1/2 -translate-x-1/2 z-[9999] text-xs font-medium px-4 py-2 rounded-full shadow-lg toast-enter " +
+          (isErr ? "bg-rose-950 border border-rose-700 text-rose-100" : "bg-slate-900 border border-slate-700 text-slate-100");
+        el.classList.remove("hidden");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+      }
+
+      // --- Storage helpers ---
+      function loadSaved() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) state.savedRoutes = parsed;
+          }
+        } catch (e) {
+          state.savedRoutes = [];
+        }
+      }
+
+      function persistSaved() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state.savedRoutes));
+        } catch (e) {
+          // ignore storage limits
+        }
+      }
+
+      // --- Geo Math ---
+      function haversine(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const p1 = lat1 * Math.PI / 180;
+        const p2 = lat2 * Math.PI / 180;
+        const dp = (lat2 - lat1) * Math.PI / 180;
+        const dl = (lon2 - lon1) * Math.PI / 180;
+        const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+        return 2 * R * Math.asin(Math.sqrt(Math.min(1, a)));
+      }
+
+      function offsetMeters(lat, lon, dxM, dyM) {
+        const dLat = dyM / 111320;
+        const cosLat = Math.max(0.01, Math.cos(lat * Math.PI / 180));
+        const dLon = dxM / (111320 * cosLat);
+        return [lat + dLat, lon + dLon];
+      }
+
+      function seededNoise(seed) {
+        const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+        return (x - Math.floor(x)) * 2 - 1;
+      }
+
+      function fmtDuration(sec) {
+        const s = Math.max(0, Math.round(sec));
+        const hh = Math.floor(s / 3600);
+        const mm = Math.floor((s % 3600) / 60);
+        const ss = s % 60;
+        if (hh > 0) return `${hh}:${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+        return `${String(mm).padStart(2, "0")}:${String(ss).padStart(2, "0")}`;
+      }
+
+      function fmtDist(m) {
+        if (!Number.isFinite(m) || m <= 0) return "0 m";
+        if (m < 1000) return `${m.toFixed(1)} m`;
+        return `${(m / 1000).toFixed(2)} km`;
+      }
+
+      function parseTotalTime(raw) {
+        const s = (raw || "").trim().replace(",", ".");
+        if (!s) return null;
+        if (s.includes(":")) {
+          const parts = s.split(":").map(Number);
+          if (parts.some(n => !Number.isFinite(n) || n < 0)) return null;
+          if (parts.length === 2) return parts[0] * 60 + parts[1];
+          if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+          return null;
+        }
+        const m = s.match(/^(\d+)\.(\d{1,2})$/);
+        if (m) {
+          const mins = parseInt(m[1], 10);
+          const secs = parseInt(m[2].padEnd(2, "0"), 10);
+          return mins * 60 + secs;
+        }
+        const num = Number(s);
+        if (Number.isFinite(num) && num > 0) return num * 60;
+        return null;
+      }
+
+      function escXml(str) {
+        return String(str)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // --- Leaflet Map Init ---
+      const map = L.map("map", { zoomControl: true }).setView(INITIAL_WPS[0], 17);
+      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Tiles &copy; Esri | ArcGIS World Street Map",
+        maxZoom: 19
+      }).addTo(map);
+
+      let wpMarkers = [];
+      let routeLine = null;
+      let simMarker = null;
+      let meMarker = null;
+      let meCircle = null;
+
+      function updateMapLayers(fit = false) {
+        wpMarkers.forEach(m => map.removeLayer(m));
+        wpMarkers = [];
+        if (routeLine) {
+          map.removeLayer(routeLine);
+          routeLine = null;
+        }
+
+        const n = state.waypoints.length;
+        state.waypoints.forEach((pt, idx) => {
+          const cls = idx === 0 ? "wp-badge start" : (idx === n - 1 && n > 1 ? "wp-badge end" : "wp-badge");
+          const icon = L.divIcon({
+            className: "",
+            html: `<div class="${cls}">${idx + 1}</div>`,
+            iconSize: [26, 26],
+            iconAnchor: [13, 13]
+          });
+          const marker = L.marker(pt, { icon, draggable: true }).addTo(map);
+          marker.on("dragend", e => {
+            const pos = e.target.getLatLng();
+            state.waypoints[idx] = [Number(pos.lat.toFixed(6)), Number(pos.lng.toFixed(6))];
+            state.roadCoords = null;
+            if (state.routeMode === "road" && state.waypoints.length >= 2) {
+              fetchRoadRoute(false);
+            } else {
+              rebuildAll(false);
+            }
+          });
+          wpMarkers.push(marker);
+        });
+
+        const linePts = getBasePath();
+        if (linePts.length >= 2) {
+          routeLine = L.polyline(linePts, {
+            color: "#38bdf8",
+            weight: 4,
+            opacity: 0.9
+          }).addTo(map);
+          if (fit) {
+            const bounds = routeLine.getBounds();
+            if (bounds.isValid()) map.fitBounds(bounds.pad(0.25), { maxZoom: 18 });
+          }
+        } else if (fit && state.waypoints.length === 1) {
+          map.setView(state.waypoints[0], 17);
+        }
+      }
+
+      map.on("click", e => {
+        const lat = Number(e.latlng.lat.toFixed(6));
+        const lon = Number(e.latlng.lng.toFixed(6));
+        state.waypoints.push([lat, lon]);
+        state.roadCoords = null;
+        if (state.routeMode === "road" && state.waypoints.length >= 2) {
+          fetchRoadRoute(false);
+        } else {
+          rebuildAll(false);
+        }
+      });
+
+      function getBasePath() {
+        let base = [];
+        if (state.routeMode === "road" && Array.isArray(state.roadCoords) && state.roadCoords.length >= 2) {
+          base = state.roadCoords.map(p => [p[0], p[1]]);
+        } else {
+          base = state.waypoints.map(p => [p[0], p[1]]);
+        }
+        if (state.loop && base.length >= 2) {
+          const rev = base.slice(0, -1).reverse();
+          base = base.concat(rev);
+        }
+        return base;
+      }
+
+      async function fetchRoadRoute(fit = true) {
+        if (state.waypoints.length < 2) {
+          $("routeStatus").textContent = "Yo‘l chizish uchun kamida 2 ta nuqta kerak.";
+          rebuildAll(fit);
+          return;
+        }
+        const profileMap = { foot: "foot", bike: "bike", car: "driving" };
+        const profile = profileMap[state.osrmProfile] || "foot";
+        const coordsStr = state.waypoints.map(p => `${p[1]},${p[0]}`).join(";");
+        const url = `https://router.project-osrm.org/route/v1/${profile}/${coordsStr}?overview=full&geometries=geojson`;
+        $("routeStatus").textContent = "OSRM yo‘li olinmoqda...";
+        try {
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          if (data.code !== "Ok" || !data.routes || !data.routes[0] || !data.routes[0].geometry) {
+            throw new Error("Yo‘l topilmadi");
+          }
+          state.roadCoords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+          $("routeStatus").textContent = `Yo‘l bo‘ylab olindi (${state.roadCoords.length} nuqta).`;
+        } catch (err) {
+          state.roadCoords = null;
+          $("routeStatus").textContent = "OSRM ga ulanib bo‘lmadi — to‘g‘ri chiziq ishlatildi.";
+          showToast("OSRM ishlamadi, to‘g‘ri chiziqqa o‘tildi", true);
+        }
+        rebuildAll(fit);
+      }
+
+      function generateTrack() {
+        const path = getBasePath();
+        if (path.length === 0) {
+          state.track = [];
+          state.gpxXml = "";
+          return { totalDist: 0, totalSec: 0, effectiveSpeedKmh: state.speedKmh };
+        }
+
+        // Build cumulative distances
+        const cumDist = [0];
+        let totalDist = 0;
+        for (let i = 1; i < path.length; i++) {
+          totalDist += haversine(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]);
+          cumDist.push(totalDist);
+        }
+
+        const overrideSec = parseTotalTime(state.totalTimeRaw);
+        let moveTotalSec = 0;
+        let effectiveSpeedKmh = state.speedKmh;
+
+        if (totalDist > 0) {
+          if (overrideSec && overrideSec > 0) {
+            moveTotalSec = overrideSec;
+            effectiveSpeedKmh = (totalDist / moveTotalSec) * 3.6;
+          } else {
+            const baseMs = Math.max(0.2, state.speedKmh / 3.6);
+            moveTotalSec = totalDist / baseMs;
+          }
+        }
+
+        const stepSec = Math.max(0.5, Number(state.stepSec) || 1);
+        const holdEnd = Math.max(0, Number(state.holdEndSec) || 0);
+        const jitterM = Math.max(0, Math.min(5, Number(state.jitterM) || 0));
+        const varPct = Math.max(0, Math.min(25, Number(state.varPct) || 0));
+
+        const pts = [];
+        let t = 0;
+
+        // Initial stationary hold
+        const addHold = (lat, lon, dur, baseSeed) => {
+          if (dur <= 0) return;
+          const steps = Math.max(1, Math.floor(dur / stepSec));
+          for (let i = 0; i < steps; i++) {
+            let pLat = lat, pLon = lon;
+            if (jitterM > 0) {
+              const dx = seededNoise(baseSeed + i * 1.7) * jitterM;
+              const dy = seededNoise(baseSeed + i * 3.1 + 5) * jitterM;
+              [pLat, pLon] = offsetMeters(lat, lon, dx, dy);
+            }
+            pts.push({ lat: pLat, lon: pLon, t, speedKmh: 0 });
+            t += stepSec;
+          }
+        };
+
+        addHold(path[0][0], path[0][1], holdEnd, 100);
+
+        if (totalDist > 0 && moveTotalSec > 0) {
+          const moveSteps = Math.max(2, Math.round(moveTotalSec / stepSec));
+          // Build non-uniform progress profile when varPct > 0
+          const weights = [];
+          let wSum = 0;
+          for (let i = 0; i < moveSteps; i++) {
+            const wave = varPct > 0 ? 1 + (varPct / 100) * Math.sin((i / moveSteps) * Math.PI * 3.5) * 0.65 + (varPct / 100) * seededNoise(i + 17) * 0.35 : 1;
+            const w = Math.max(0.25, wave);
+            weights.push(w);
+            wSum += w;
+          }
+
+          let segIdx = 0;
+          let accW = 0;
+          for (let i = 0; i <= moveSteps; i++) {
+            const frac = i === 0 ? 0 : (i === moveSteps ? 1 : accW / wSum);
+            if (i < moveSteps) accW += weights[i];
+            const targetD = frac * totalDist;
+            while (segIdx < cumDist.length - 2 && cumDist[segIdx + 1] < targetD) segIdx++;
+            const d0 = cumDist[segIdx];
+            const d1 = cumDist[segIdx + 1];
+            const segLen = Math.max(1e-9, d1 - d0);
+            const alpha = Math.max(0, Math.min(1, (targetD - d0) / segLen));
+            let lat = path[segIdx][0] + (path[segIdx + 1][0] - path[segIdx][0]) * alpha;
+            let lon = path[segIdx][1] + (path[segIdx + 1][1] - path[segIdx][1]) * alpha;
+            if (jitterM > 0 && i > 0 && i < moveSteps) {
+              const dx = seededNoise(i * 2.3 + 41) * jitterM;
+              const dy = seededNoise(i * 4.7 + 83) * jitterM;
+              [lat, lon] = offsetMeters(lat, lon, dx, dy);
+            }
+            const instSpd = i === 0 ? effectiveSpeedKmh : (effectiveSpeedKmh * (weights[Math.min(i - 1, weights.length - 1)] / (wSum / moveSteps)));
+            pts.push({ lat, lon, t, speedKmh: Math.max(0, instSpd) });
+            if (i < moveSteps) t += (moveTotalSec / moveSteps);
+          }
+        } else {
+          pts.push({ lat: path[0][0], lon: path[0][1], t, speedKmh: 0 });
+        }
+
+        // End stationary hold
+        const lastPt = path[path.length - 1];
+        if (holdEnd > 0) {
+          t += stepSec;
+          addHold(lastPt[0], lastPt[1], holdEnd, 900);
+        }
+
+        state.track = pts;
+        const totalSec = pts.length ? pts[pts.length - 1].t : 0;
+
+        // Build GPX 1.1 XML
+        const name = ($("routeNameInput").value || "route").trim() || "route";
+        const startEpoch = Date.now();
+        const lines = [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<gpx version="1.1" creator="GPX Route Studio" xmlns="http://www.topografix.com/GPX/1/1">',
+          "  <metadata>",
+          `    <name>${escXml(name)}</name>`,
+          `    <time>${new Date(startEpoch).toISOString().replace(/\.\d{3}Z$/, "Z")}</time>`,
+          "  </metadata>",
+          "  <trk>",
+          `    <name>${escXml(name)}</name>`,
+          "    <trkseg>"
+        ];
+        for (const p of pts) {
+          const ts = new Date(startEpoch + Math.round(p.t * 1000)).toISOString().replace(/\.\d{3}Z$/, "Z");
+          lines.push(`      <trkpt lat="${p.lat.toFixed(6)}" lon="${p.lon.toFixed(6)}"><time>${ts}</time></trkpt>`);
+        }
+        lines.push("    </trkseg>", "  </trk>", "</gpx>", "");
+        state.gpxXml = lines.join("\n");
+
+        return { totalDist, totalSec, effectiveSpeedKmh };
+      }
+
+      function renderWaypointsList() {
+        const list = $("wpList");
+        $("wpCountBadge").textContent = `${state.waypoints.length} ta`;
+        if (!state.waypoints.length) {
+          list.innerHTML = `<div class="text-xs text-slate-500 py-2">Hali nuqta yo‘q. Xaritani bosing yoki koordinata kiriting.</div>`;
+          return;
+        }
+        list.innerHTML = state.waypoints.map((pt, i) => `
+          <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-1.5">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${i === 0 ? "bg-emerald-600 text-white" : (i === state.waypoints.length - 1 && state.waypoints.length > 1 ? "bg-rose-600 text-white" : "bg-blue-600 text-white")}">${i + 1}</span>
+              <span class="text-xs font-mono text-slate-200 truncate">${pt[0].toFixed(5)}, ${pt[1].toFixed(5)}</span>
+            </div>
+            <button type="button" data-del-wp="${i}" class="px-2 py-0.5 rounded-lg text-[11px] bg-slate-800 hover:bg-rose-900/70 text-slate-300 hover:text-rose-100 transition">×</button>
+          </div>
+        `).join("");
+
+        list.querySelectorAll("[data-del-wp]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const idx = Number(btn.getAttribute("data-del-wp"));
+            state.waypoints.splice(idx, 1);
+            state.roadCoords = null;
+            if (state.routeMode === "road" && state.waypoints.length >= 2) {
+              fetchRoadRoute(false);
+            } else {
+              rebuildAll(false);
+            }
+          });
+        });
+      }
+
+      function renderSavedList() {
+        const list = $("savedList");
+        if (!state.savedRoutes.length) {
+          list.innerHTML = `<div class="text-xs text-slate-500 py-4 text-center">Saqlangan marshrutlar hali yo‘q.</div>`;
+          return;
+        }
+        list.innerHTML = state.savedRoutes.map(r => `
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div class="text-xs font-semibold text-white truncate">${escXml(r.name)}</div>
+              <span class="text-[10px] text-slate-400 shrink-0">${r.waypoints.length} nuqta · ${Number(r.speedKmh).toFixed(1)} km/s</span>
+            </div>
+            <div class="flex gap-1.5">
+              <button type="button" data-load-id="${r.id}" class="flex-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-blue-600/25 hover:bg-blue-600/40 border border-blue-500/40 text-blue-200 transition">Yuklash</button>
+              <button type="button" data-del-id="${r.id}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-medium bg-slate-800 hover:bg-rose-900/70 text-slate-300 hover:text-rose-100 transition">O‘chirish</button>
+            </div>
+          </div>
+        `).join("");
+
+        list.querySelectorAll("[data-load-id]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-load-id");
+            const r = state.savedRoutes.find(x => x.id === id);
+            if (!r) return;
+            state.waypoints = r.waypoints.map(p => [...p]);
+            state.routeMode = r.routeMode || "straight";
+            state.osrmProfile = r.osrmProfile || "foot";
+            state.roadCoords = null;
+            state.speedKmh = Number(r.speedKmh) || 5;
+            state.stepSec = Number(r.stepSec) || 1;
+            state.holdEndSec = Number(r.holdEndSec) || 0;
+            state.jitterM = Number(r.jitterM) || 0;
+            state.varPct = Number(r.varPct) || 0;
+            state.loop = Boolean(r.loop);
+            state.totalTimeRaw = r.totalTimeRaw || "";
+            $("routeNameInput").value = r.name;
+            syncInputsFromState();
+            if (state.routeMode === "road" && state.waypoints.length >= 2) {
+              fetchRoadRoute(true);
+            } else {
+              rebuildAll(true);
+            }
+            switchTab("route");
+            showToast(`"${r.name}" yuklandi`);
+          });
+        });
+
+        list.querySelectorAll("[data-del-id]").forEach(btn => {
+          btn.addEventListener("click", () => {
+            const id = btn.getAttribute("data-del-id");
+            state.savedRoutes = state.savedRoutes.filter(x => x.id !== id);
+            persistSaved();
+            renderSavedList();
+            showToast("Marshrut o‘chirildi");
+          });
+        });
+      }
+
+      function syncInputsFromState() {
+        $("speedSlider").value = state.speedKmh;
+        $("speedNumber").value = state.speedKmh;
+        $("totalTimeInput").value = state.totalTimeRaw;
+        $("stepSecInput").value = state.stepSec;
+        $("holdEndInput").value = state.holdEndSec;
+        $("jitterInput").value = state.jitterM;
+        $("varPctInput").value = state.varPct;
+        $("loopToggle").checked = state.loop;
+        updateModeButtons();
+      }
+
+      function updateModeButtons() {
+        const isRoad = state.routeMode === "road";
+        $("modeStraight").className = "px-3 py-2 rounded-xl text-xs font-semibold border transition " +
+          (!isRoad ? "border-blue-500 bg-blue-600/20 text-blue-200" : "border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800");
+        $("modeRoad").className = "px-3 py-2 rounded-xl text-xs font-semibold border transition " +
+          (isRoad ? "border-blue-500 bg-blue-600/20 text-blue-200" : "border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800");
+        $("roadProfileRow").classList.toggle("hidden", !isRoad);
+        document.querySelectorAll(".osrm-btn").forEach(btn => {
+          const active = btn.getAttribute("data-osrm") === state.osrmProfile;
+          btn.className = "osrm-btn px-2 py-1.5 rounded-lg text-[11px] transition border " +
+            (active ? "font-semibold bg-blue-600/30 border-blue-500 text-blue-200" : "font-medium bg-slate-950 border-slate-700 text-slate-300");
+        });
+      }
+
+      function stopPlayback() {
+        state.playing = false;
+        if (state.playTimer) {
+          clearInterval(state.playTimer);
+          state.playTimer = null;
+        }
+        $("btnPlay").textContent = "Simulyatsiya";
+        $("btnPlay").className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition";
+      }
+
+      function renderPlaybackFrame() {
+        const pts = state.track;
+        const maxIdx = Math.max(0, pts.length - 1);
+        $("playScrubber").max = maxIdx;
+        if (!pts.length) {
+          $("playReadout").textContent = "00:00 / 00:00";
+          $("playCoord").textContent = "Koordinata: —";
+          $("playInstantSpeed").textContent = "Tezlik: —";
+          if (simMarker) { map.removeLayer(simMarker); simMarker = null; }
+          return;
+        }
+        state.playIdx = Math.max(0, Math.min(maxIdx, state.playIdx));
+        const p = pts[state.playIdx];
+        const total = pts[maxIdx].t;
+        $("playScrubber").value = state.playIdx;
+        $("playReadout").textContent = `${fmtDuration(p.t)} / ${fmtDuration(total)}`;
+        $("playCoord").textContent = `Koordinata: ${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`;
+        $("playInstantSpeed").textContent = `Tezlik: ${p.speedKmh.toFixed(1)} km/soat`;
+
+        if (!simMarker) {
+          const icon = L.divIcon({
+            className: "",
+            html: `<div class="sim-dot"></div>`,
+            iconSize: [18, 18],
+            iconAnchor: [9, 9]
+          });
+          simMarker = L.marker([p.lat, p.lon], { icon, interactive: false, zIndexOffset: 1000 }).addTo(map);
+        } else {
+          simMarker.setLatLng([p.lat, p.lon]);
+        }
+      }
+
+      function rebuildAll(fit = false) {
+        stopPlayback();
+        state.playIdx = 0;
+        const stats = generateTrack();
+        updateMapLayers(fit);
+        renderWaypointsList();
+        $("statDist").textContent = fmtDist(stats.totalDist);
+        $("statDur").textContent = fmtDuration(stats.totalSec);
+        $("statPts").textContent = String(state.track.length);
+        $("statSpeed").textContent = `${stats.effectiveSpeedKmh.toFixed(1)} km/soat`;
+        $("xmlPreview").value = state.gpxXml;
+        renderPlaybackFrame();
+      }
+
+      function switchTab(name) {
+        ["route", "saved", "xml"].forEach(t => {
+          $(`tab-${t}`).classList.toggle("hidden", t !== name);
+        });
+        document.querySelectorAll(".tab-btn").forEach(btn => {
+          const active = btn.getAttribute("data-tab") === name;
+          btn.className = "tab-btn px-2 py-1.5 rounded-lg text-xs transition " +
+            (active ? "font-semibold bg-blue-600 text-white" : "font-medium text-slate-300 hover:bg-slate-800");
+        });
+      }
+
+      function downloadGpx() {
+        if (!state.track.length || !state.gpxXml) {
+          showToast("Avval kamida 1 ta nuqta qo‘shing", true);
+          return;
+        }
+        const safeName = (($("routeNameInput").value || "route").trim().replace(/[^\w\-]+/g, "_") || "route") + ".gpx";
+        const blob = new Blob([state.gpxXml], { type: "application/gpx+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = safeName;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(`${safeName} yuklab olindi`);
+      }
+
+      // --- Event Bindings ---
+      document.querySelectorAll(".tab-btn").forEach(btn => {
+        btn.addEventListener("click", () => switchTab(btn.getAttribute("data-tab")));
+      });
+
+      $("btnLocate").addEventListener("click", () => {
+        if (!navigator.geolocation) {
+          showToast("Brauzer geolokatsiyani qo‘llamaydi", true);
+          return;
+        }
+        showToast("Joylashuv aniqlanmoqda...");
+        navigator.geolocation.getCurrentPosition(
+          pos => {
+            const lat = Number(pos.coords.latitude.toFixed(6));
+            const lon = Number(pos.coords.longitude.toFixed(6));
+            const acc = Math.max(5, Math.round(pos.coords.accuracy || 15));
+            if (meMarker) map.removeLayer(meMarker);
+            if (meCircle) map.removeLayer(meCircle);
+            meCircle = L.circle([lat, lon], {
+              radius: acc,
+              color: "#3b82f6",
+              fillColor: "#3b82f6",
+              fillOpacity: 0.14,
+              weight: 1.5
+            }).addTo(map);
+            const meIcon = L.divIcon({
+              className: "",
+              html: `<div class="me-dot"></div>`,
+              iconSize: [14, 14],
+              iconAnchor: [7, 7]
+            });
+            meMarker = L.marker([lat, lon], { icon: meIcon, zIndexOffset: 900 }).addTo(map);
+            const popupDiv = document.createElement("div");
+            popupDiv.className = "text-xs text-slate-900 space-y-1.5";
+            popupDiv.innerHTML = `<div class="font-semibold">Hozirgi nuqta (±${acc} m)</div><div class="font-mono">${lat}, ${lon}</div>`;
+            const addBtn = document.createElement("button");
+            addBtn.type = "button";
+            addBtn.textContent = "+ Marshrutga qo‘shish";
+            addBtn.className = "w-full px-2 py-1 rounded bg-blue-600 text-white text-[11px] font-semibold";
+            addBtn.addEventListener("click", () => {
+              state.waypoints.push([lat, lon]);
+              state.roadCoords = null;
+              map.closePopup();
+              if (state.routeMode === "road" && state.waypoints.length >= 2) {
+                fetchRoadRoute(false);
+              } else {
+                rebuildAll(false);
+              }
+              showToast("Nuqta marshrutga qo‘shildi");
+            });
+            popupDiv.appendChild(addBtn);
+            meMarker.bindPopup(popupDiv).openPopup();
+            map.setView([lat, lon], Math.max(map.getZoom(), 16));
+          },
+          err => {
+            const msg = err.code === 1
+              ? "Geolokatsiya ruxsati berilmadi"
+              : "Joylashuvni aniqlab bo‘lmadi";
+            showToast(msg, true);
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 }
+        );
+      });
+
+      $("btnMapTheme").addEventListener("click", () => {
+        state.darkMap = !state.darkMap;
+        $("mapWrap").classList.toggle("map-dark", state.darkMap);
+        $("btnMapTheme").textContent = state.darkMap ? "Tungi xarita: Yoqilgan" : "Tungi xarita: O‘chiq";
+      });
+
+      $("btnAddCoord").addEventListener("click", () => {
+        const raw = $("coordInput").value.trim();
+        const m = raw.match(/(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)/);
+        if (!m) {
+          showToast("Format noto‘g‘ri. Masalan: 41.29950, 69.24010", true);
+          return;
+        }
+        const lat = Number(m[1]);
+        const lon = Number(m[2]);
+        if (Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+          showToast("Koordinata chegaradan tashqarida", true);
+          return;
+        }
+        state.waypoints.push([Number(lat.toFixed(6)), Number(lon.toFixed(6))]);
+        $("coordInput").value = "";
+        state.roadCoords = null;
+        if (state.routeMode === "road" && state.waypoints.length >= 2) {
+          fetchRoadRoute(true);
+        } else {
+          rebuildAll(true);
+        }
+      });
+
+      $("coordInput").addEventListener("keydown", e => {
+        if (e.key === "Enter") $("btnAddCoord").click();
+      });
+
+      $("btnUndo").addEventListener("click", () => {
+        if (!state.waypoints.length) return;
+        state.waypoints.pop();
+        state.roadCoords = null;
+        if (state.routeMode === "road" && state.waypoints.length >= 2) {
+          fetchRoadRoute(false);
+        } else {
+          rebuildAll(false);
+        }
+      });
+
+      $("btnReverse").addEventListener("click", () => {
+        if (state.waypoints.length < 2) return;
+        state.waypoints.reverse();
+        state.roadCoords = null;
+        if (state.routeMode === "road") {
+          fetchRoadRoute(false);
+        } else {
+          rebuildAll(false);
+        }
+      });
+
+      $("btnClear").addEventListener("click", () => {
+        state.waypoints = [];
+        state.roadCoords = null;
+        $("routeStatus").textContent = "Tozalandi. Xaritaga bosib nuqta qo‘shing.";
+        rebuildAll(false);
+      });
+
+      $("modeStraight").addEventListener("click", () => {
+        state.routeMode = "straight";
+        updateModeButtons();
+        $("routeStatus").textContent = "Nuqtalar to‘g‘ri chiziq bilan ulandi.";
+        rebuildAll(false);
+      });
+
+      $("modeRoad").addEventListener("click", () => {
+        state.routeMode = "road";
+        updateModeButtons();
+        fetchRoadRoute(false);
+      });
+
+      document.querySelectorAll(".osrm-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.osrmProfile = btn.getAttribute("data-osrm");
+          updateModeButtons();
+          if (state.routeMode === "road") fetchRoadRoute(false);
+        });
+      });
+
+      function setSpeed(val) {
+        const num = Math.max(1, Math.min(120, Number(val) || 5));
+        state.speedKmh = num;
+        state.totalTimeRaw = "";
+        $("speedSlider").value = num;
+        $("speedNumber").value = num;
+        $("totalTimeInput").value = "";
+        rebuildAll(false);
+      }
+
+      $("speedSlider").addEventListener("input", e => setSpeed(e.target.value));
+      $("speedNumber").addEventListener("change", e => setSpeed(e.target.value));
+      document.querySelectorAll(".spd-chip").forEach(btn => {
+        btn.addEventListener("click", () => setSpeed(btn.getAttribute("data-speed")));
+      });
+
+      $("totalTimeInput").addEventListener("input", e => {
+        state.totalTimeRaw = e.target.value;
+        rebuildAll(false);
+      });
+
+      $("stepSecInput").addEventListener("change", e => {
+        state.stepSec = Math.max(0.5, Math.min(10, Number(e.target.value) || 1));
+        e.target.value = state.stepSec;
+        rebuildAll(false);
+      });
+
+      $("holdEndInput").addEventListener("change", e => {
+        state.holdEndSec = Math.max(0, Math.min(300, Number(e.target.value) || 0));
+        e.target.value = state.holdEndSec;
+        rebuildAll(false);
+      });
+
+      $("jitterInput").addEventListener("change", e => {
+        state.jitterM = Math.max(0, Math.min(5, Number(e.target.value) || 0));
+        e.target.value = state.jitterM;
+        rebuildAll(false);
+      });
+
+      $("varPctInput").addEventListener("change", e => {
+        state.varPct = Math.max(0, Math.min(25, Number(e.target.value) || 0));
+        e.target.value = state.varPct;
+        rebuildAll(false);
+      });
+
+      $("loopToggle").addEventListener("change", e => {
+        state.loop = e.target.checked;
+        rebuildAll(false);
+      });
+
+      $("routeNameInput").addEventListener("input", () => {
+        generateTrack();
+        $("xmlPreview").value = state.gpxXml;
+      });
+
+      $("btnExportMain").addEventListener("click", downloadGpx);
+      $("btnExportHeader").addEventListener("click", downloadGpx);
+
+      $("btnSaveRoute").addEventListener("click", () => {
+        if (!state.waypoints.length) {
+          showToast("Saqlash uchun nuqta qo‘shing", true);
+          return;
+        }
+        const name = ($("routeNameInput").value || "Marshrut").trim() || "Marshrut";
+        const item = {
+          id: "r_" + Date.now().toString(36),
+          name,
+          waypoints: state.waypoints.map(p => [...p]),
+          routeMode: state.routeMode,
+          osrmProfile: state.osrmProfile,
+          speedKmh: state.speedKmh,
+          totalTimeRaw: state.totalTimeRaw,
+          stepSec: state.stepSec,
+          holdEndSec: state.holdEndSec,
+          jitterM: state.jitterM,
+          varPct: state.varPct,
+          loop: state.loop
+        };
+        state.savedRoutes.unshift(item);
+        persistSaved();
+        renderSavedList();
+        showToast(`"${name}" saqlandi`);
+      });
+
+      $("btnCopyXml").addEventListener("click", () => {
+        const xml = $("xmlPreview").value;
+        if (!xml) return;
+        const done = () => showToast("GPX kodi nusxalandi");
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(xml).then(done).catch(() => {
+            $("xmlPreview").select();
+            document.execCommand("copy");
+            done();
+          });
+        } else {
+          $("xmlPreview").select();
+          document.execCommand("copy");
+          done();
+        }
+      });
+
+      // Import GPX
+      $("btnImportGpx").addEventListener("click", () => $("gpxFileInput").click());
+      $("gpxFileInput").addEventListener("change", e => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const doc = new DOMParser().parseFromString(String(reader.result), "application/xml");
+            const nodes = Array.from(doc.querySelectorAll("trkpt, rtept, wpt"));
+            if (!nodes.length) throw new Error("GPX nuqta topilmadi");
+            const parsed = nodes.map(n => [Number(n.getAttribute("lat")), Number(n.getAttribute("lon"))])
+              .filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+            // Downsample if huge
+            const maxWps = 30;
+            const stride = Math.max(1, Math.ceil(parsed.length / maxWps));
+            state.waypoints = parsed.filter((_, i) => i % stride === 0 || i === parsed.length - 1);
+            state.routeMode = "straight";
+            state.roadCoords = null;
+            $("routeNameInput").value = file.name.replace(/\.(gpx|xml)$/i, "");
+            updateModeButtons();
+            rebuildAll(true);
+            showToast(`${parsed.length} ta nuqta yuklandi`);
+          } catch (err) {
+            showToast("GPX faylni o‘qib bo‘lmadi", true);
+          }
+          e.target.value = "";
+        };
+        reader.readAsText(file);
+      });
+
+      // Playback controls
+      $("btnPlay").addEventListener("click", () => {
+        if (state.track.length < 2) {
+          showToast("Simulyatsiya uchun kamida 2 ta nuqta kerak", true);
+          return;
+        }
+        if (state.playing) {
+          stopPlayback();
+          return;
+        }
+        if (state.playIdx >= state.track.length - 1) state.playIdx = 0;
+        state.playing = true;
+        $("btnPlay").textContent = "To‘xtatish";
+        $("btnPlay").className = "px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-500 text-white transition";
+        state.playTimer = setInterval(() => {
+          const mult = Number($("playMult").value) || 5;
+          const stepAdvance = Math.max(1, Math.round(mult * 0.25 / Math.max(0.5, state.stepSec)));
+          state.playIdx += stepAdvance;
+          if (state.playIdx >= state.track.length - 1) {
+            state.playIdx = state.track.length - 1;
+            renderPlaybackFrame();
+            stopPlayback();
+            return;
+          }
+          renderPlaybackFrame();
+        }, 250);
+      });
+
+      $("btnPlayReset").addEventListener("click", () => {
+        stopPlayback();
+        state.playIdx = 0;
+        renderPlaybackFrame();
+      });
+
+      $("playScrubber").addEventListener("input", e => {
+        stopPlayback();
+        state.playIdx = Number(e.target.value) || 0;
+        renderPlaybackFrame();
+      });
+
+      // Init
+      loadSaved();
+      renderSavedList();
+      syncInputsFromState();
+      rebuildAll(true);
+    })();
+  </script>
+</body>
+</html>
