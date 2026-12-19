@@ -65,6 +65,19 @@
       border-color: #f3e8ff;
       font-size: 11px;
     }
+    .tl-badge {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #18181b;
+      border: 2px solid #ef4444;
+      color: #fca5a5;
+      font-size: 11px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    }
     .me-dot {
       width: 14px;
       height: 14px;
@@ -88,6 +101,10 @@
     .sim-dot.ret {
       background: #10b981;
       box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.32), 0 2px 10px rgba(0, 0, 0, 0.55);
+    }
+    .sim-dot.light {
+      background: #ef4444;
+      box-shadow: 0 0 0 6px rgba(239, 68, 68, 0.36), 0 2px 10px rgba(0, 0, 0, 0.55);
     }
     .sim-dot.after {
       background: #a855f7;
@@ -235,7 +252,7 @@
           <div class="bg-slate-950/85 border border-slate-800 rounded-xl px-3 py-2.5 space-y-2">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <div class="flex items-center gap-1.5">
-                <button id="btnPlay" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+                <button id="btnPlay" type="button" class="whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition">
                   ▶ Simulyatsiya
                 </button>
                 <button id="btnPlayReset" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
@@ -383,6 +400,27 @@
                 </div>
               </div>
 
+              <!-- Automatic Traffic Lights (Svetofor) -->
+              <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <div>
+                    <div class="text-xs font-semibold text-rose-300">🚦 Svetoforlar (avto chorraha)</div>
+                    <div class="text-[10px] text-slate-400">Chorraha/burilish joylarga o‘zi taqsimlaydi</div>
+                  </div>
+                  <span id="tlPlacedBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700">0 ta</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="space-y-1">
+                    <label class="text-[10px] text-rose-300" for="tlCountInput">Svetoforlar soni</label>
+                    <input id="tlCountInput" type="number" min="0" max="20" step="1" value="0" class="w-full bg-slate-900 border border-rose-700/50 rounded-lg px-2 py-1.5 text-xs text-white">
+                  </div>
+                  <div class="space-y-1">
+                    <label class="text-[10px] text-rose-300" for="tlWaitInput">Har birida kutish (s)</label>
+                    <input id="tlWaitInput" type="number" min="5" max="120" step="5" value="25" class="w-full bg-slate-900 border border-rose-700/50 rounded-lg px-2 py-1.5 text-xs text-white">
+                  </div>
+                </div>
+              </div>
+
               <!-- Post-Route Jump / Hold Point -->
               <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-2.5 space-y-2">
                 <label class="flex items-center justify-between gap-2 cursor-pointer">
@@ -475,6 +513,9 @@
         holdEndSec: 0,
         jitterM: 0,
         varPct: 0,
+        tlCount: 0,
+        tlWaitSec: 25,
+        trafficLights: [], // [{lat, lon, distM, waitSec, label}]
         afterFinish: false,
         finishCoord: null,
         finishHoldMin: 1,
@@ -493,6 +534,8 @@
           secStartHold: 0,
           secOut: 0,
           secDwellB: 0,
+          secLights: 0,
+          lightsCount: 0,
           secRet: 0,
           secEndHold: 0,
           secFinishMove: 0,
@@ -557,6 +600,76 @@
         const cosLat = Math.max(0.01, Math.cos(lat * Math.PI / 180));
         const dLon = dxM / (111320 * cosLat);
         return [lat + dLat, lon + dLon];
+      }
+
+      function bearingDeg(lat1, lon1, lat2, lon2) {
+        const p1 = lat1 * Math.PI / 180;
+        const p2 = lat2 * Math.PI / 180;
+        const dl = (lon2 - lon1) * Math.PI / 180;
+        const y = Math.sin(dl) * Math.cos(p2);
+        const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+        return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+      }
+
+      function angleDiffDeg(a, b) {
+        const d = Math.abs(a - b) % 360;
+        return d > 180 ? 360 - d : d;
+      }
+
+      function pickTrafficLights(path, geom, count, waitSec) {
+        if (!count || count <= 0 || path.length < 2 || geom.total < 60) return [];
+        const total = geom.total;
+        const margin = Math.min(45, total * 0.08);
+        const minSpacing = Math.max(60, (total / (count + 1)) * 0.55);
+
+        // Score every interior vertex by turning angle (chorraha / burilish)
+        const candidates = [];
+        for (let i = 1; i < path.length - 1; i++) {
+          const d = geom.cum[i];
+          if (d < margin || d > total - margin) continue;
+          const b1 = bearingDeg(path[i - 1][0], path[i - 1][1], path[i][0], path[i][1]);
+          const b2 = bearingDeg(path[i][0], path[i][1], path[i + 1][0], path[i + 1][1]);
+          const turn = angleDiffDeg(b1, b2);
+          if (turn >= 14) {
+            candidates.push({ lat: path[i][0], lon: path[i][1], distM: d, score: turn });
+          }
+        }
+        candidates.sort((a, b) => b.score - a.score);
+
+        const chosen = [];
+        const isFarEnough = d => chosen.every(c => Math.abs(c.distM - d) >= minSpacing);
+
+        for (const c of candidates) {
+          if (chosen.length >= count) break;
+          if (isFarEnough(c.distM)) chosen.push(c);
+        }
+
+        // Fill remaining slots evenly along the road if fewer sharp turns than requested
+        if (chosen.length < count) {
+          const slots = count;
+          for (let k = 1; k <= slots && chosen.length < count; k++) {
+            const targetD = margin + ((total - 2 * margin) * k) / (slots + 1);
+            if (!isFarEnough(targetD)) continue;
+            // Interpolate point at targetD
+            let seg = 0;
+            while (seg < geom.cum.length - 2 && geom.cum[seg + 1] < targetD) seg++;
+            const d0 = geom.cum[seg];
+            const d1 = geom.cum[seg + 1];
+            const alpha = Math.max(0, Math.min(1, (targetD - d0) / Math.max(1e-9, d1 - d0)));
+            const lat = path[seg][0] + (path[seg + 1][0] - path[seg][0]) * alpha;
+            const lon = path[seg][1] + (path[seg + 1][1] - path[seg][1]) * alpha;
+            chosen.push({ lat, lon, distM: targetD, score: 0 });
+          }
+        }
+
+        chosen.sort((a, b) => a.distM - b.distM);
+        return chosen.map((c, idx) => ({
+          lat: c.lat,
+          lon: c.lon,
+          distM: c.distM,
+          waitSec: Math.max(5, Math.min(120, Math.round(waitSec * (0.85 + 0.3 * ((seededNoise(idx * 5.7 + 3) + 1) / 2))))),
+          label: `Svetofor #${idx + 1}`
+        }));
       }
 
       function seededNoise(seed) {
@@ -641,6 +754,7 @@
       }
 
       let wpMarkers = [];
+      let tlMarkers = [];
       let routeLine = null;
       let finishLine = null;
       let finishMarker = null;
@@ -658,6 +772,8 @@
       function updateMapLayers(fit = false) {
         wpMarkers.forEach(m => map.removeLayer(m));
         wpMarkers = [];
+        tlMarkers.forEach(m => map.removeLayer(m));
+        tlMarkers = [];
         if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
         if (finishLine) { map.removeLayer(finishLine); finishLine = null; }
         if (finishMarker) { map.removeLayer(finishMarker); finishMarker = null; }
@@ -688,6 +804,20 @@
 
         if (outPath.length >= 2) {
           routeLine = L.polyline(outPath, { color: "#38bdf8", weight: 4.5, opacity: 0.92 }).addTo(map);
+        }
+
+        if (state.trafficLights && state.trafficLights.length) {
+          state.trafficLights.forEach((tl, idx) => {
+            const tlIcon = L.divIcon({
+              className: "",
+              html: `<div class="tl-badge" title="${tl.label} (${tl.waitSec} s)">🚦</div>`,
+              iconSize: [22, 22],
+              iconAnchor: [11, 11]
+            });
+            const m = L.marker([tl.lat, tl.lon], { icon: tlIcon, zIndexOffset: 600 }).addTo(map);
+            m.bindPopup(`<div class="text-xs text-slate-900"><b>${tl.label}</b><br>Kutish: ${tl.waitSec} soniya</div>`);
+            tlMarkers.push(m);
+          });
         }
 
         if (state.afterFinish && state.finishCoord) {
@@ -788,7 +918,8 @@
         if (outPath.length === 0) {
           state.track = [];
           state.gpxXml = "";
-          state.stats = { distOut: 0, distRet: 0, distFinish: 0, totalDist: 0, secStartHold: 0, secOut: 0, secDwellB: 0, secRet: 0, secEndHold: 0, secFinishMove: 0, secFinishHold: 0, totalSec: 0, effOutKmh: state.speedKmh, effRetKmh: state.returnSpeedKmh };
+          state.trafficLights = [];
+          state.stats = { distOut: 0, distRet: 0, distFinish: 0, totalDist: 0, secStartHold: 0, secOut: 0, secDwellB: 0, secLights: 0, lightsCount: 0, secRet: 0, secEndHold: 0, secFinishMove: 0, secFinishHold: 0, totalSec: 0, effOutKmh: state.speedKmh, effRetKmh: state.returnSpeedKmh };
           return;
         }
 
@@ -843,15 +974,14 @@
         const pts = [];
         let t = 0;
 
-        function pushPoint(lat, lon, timeVal, speedKmh, phase) {
+        function pushPoint(lat, lon, timeVal, speedKmh, phase, meta = "") {
           if (pts.length > 0 && Math.abs(pts[pts.length - 1].t - timeVal) < 1e-4) {
-            // Avoid duplicate exact timestamps
             return;
           }
-          pts.push({ lat, lon, t: timeVal, speedKmh: Math.max(0, speedKmh), phase });
+          pts.push({ lat, lon, t: timeVal, speedKmh: Math.max(0, speedKmh), phase, meta });
         }
 
-        function appendHold(lat, lon, durSec, phase, seedBase) {
+        function appendHold(lat, lon, durSec, phase, seedBase, label = "") {
           if (durSec <= 0) return;
           const endT = t + durSec;
           let i = 0;
@@ -862,11 +992,12 @@
               const dy = seededNoise(seedBase + i * 3.7 + 11) * jitterM;
               [pLat, pLon] = offsetMeters(lat, lon, dx, dy);
             }
-            pushPoint(pLat, pLon, t, 0, phase);
+            const rem = Math.max(0, Math.ceil(endT - t));
+            pushPoint(pLat, pLon, t, 0, phase, label ? `${label} (${rem} s)` : `${rem} s qoldi`);
             t = Math.min(endT, t + stepSec);
             i++;
           }
-          pushPoint(lat, lon, endT, 0, phase);
+          pushPoint(lat, lon, endT, 0, phase, label ? `${label} (0 s)` : "0 s qoldi");
           t = endT;
         }
 
@@ -911,10 +1042,55 @@
           }
         }
 
-        // Sequence: Start hold -> Outbound A->B -> B dwell -> Return B->A -> End hold -> Post-route finish
+        // Smart traffic light placement along outbound route
+        const lights = (outPath.length >= 2 && distOut > 0 && state.tlCount > 0)
+          ? pickTrafficLights(outPath, outGeom, state.tlCount, state.tlWaitSec)
+          : [];
+        state.trafficLights = lights;
+        const secLights = lights.reduce((sum, l) => sum + l.waitSec, 0);
+
+        // Build path slice helper for stopping cleanly at each traffic light
+        function slicePathByDist(path, geom, dStart, dEnd) {
+          const out = [];
+          const interp = d => {
+            let seg = 0;
+            while (seg < geom.cum.length - 2 && geom.cum[seg + 1] < d) seg++;
+            const d0 = geom.cum[seg];
+            const d1 = geom.cum[seg + 1];
+            const alpha = Math.max(0, Math.min(1, (d - d0) / Math.max(1e-9, d1 - d0)));
+            return [
+              path[seg][0] + (path[seg + 1][0] - path[seg][0]) * alpha,
+              path[seg][1] + (path[seg + 1][1] - path[seg][1]) * alpha
+            ];
+          };
+          out.push(interp(dStart));
+          for (let i = 1; i < path.length - 1; i++) {
+            if (geom.cum[i] > dStart + 1e-3 && geom.cum[i] < dEnd - 1e-3) out.push(path[i]);
+          }
+          out.push(interp(dEnd));
+          return out;
+        }
+
+        // Sequence: Start hold -> Outbound A->B (with traffic lights) -> B dwell -> Return B->A -> End hold -> Post-route finish
         appendHold(outPath[0][0], outPath[0][1], secStartHold, "start", 100);
         if (outPath.length >= 2 && distOut > 0) {
-          appendMove(outPath, outGeom, secOut, effOutKmh, "out", 200);
+          if (!lights.length) {
+            appendMove(outPath, outGeom, secOut, effOutKmh, "out", 200);
+          } else {
+            let prevD = 0;
+            lights.forEach((tl, idx) => {
+              const subPath = slicePathByDist(outPath, outGeom, prevD, tl.distM);
+              const subGeom = pathLength(subPath);
+              const subDur = secOut * (subGeom.total / Math.max(1e-6, distOut));
+              appendMove(subPath, subGeom, subDur, effOutKmh, "out", 200 + idx * 50);
+              appendHold(tl.lat, tl.lon, tl.waitSec, "light", 300 + idx * 50, tl.label);
+              prevD = tl.distM;
+            });
+            const tailPath = slicePathByDist(outPath, outGeom, prevD, distOut);
+            const tailGeom = pathLength(tailPath);
+            const tailDur = secOut * (tailGeom.total / Math.max(1e-6, distOut));
+            appendMove(tailPath, tailGeom, tailDur, effOutKmh, "out", 290);
+          }
         } else {
           pushPoint(outPath[0][0], outPath[0][1], t, 0, "start");
         }
@@ -948,6 +1124,8 @@
           secStartHold,
           secOut,
           secDwellB,
+          secLights,
+          lightsCount: lights.length,
           secRet,
           secEndHold,
           secFinishMove,
@@ -1001,7 +1179,8 @@
           lon: a.lon + (b.lon - a.lon) * alpha,
           t: simT,
           speedKmh: a.speedKmh + (b.speedKmh - a.speedKmh) * alpha,
-          phase: a.phase
+          phase: a.phase,
+          meta: a.meta || ""
         };
       }
 
@@ -1025,7 +1204,9 @@
         const pills = [];
         if (st.secStartHold > 0) pills.push(`<span class="px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 text-slate-300">Bosh: ${fmtDuration(st.secStartHold)}</span>`);
         if (st.secOut > 0) pills.push(`<span class="px-2 py-0.5 rounded-md bg-sky-950/70 border border-sky-700/60 text-sky-200">A→B: ${fmtDist(st.distOut)} · ${fmtDuration(st.secOut)}</span>`);
+        if (st.secLights > 0) pills.push(`<span class="px-2 py-0.5 rounded-md bg-rose-950/70 border border-rose-700/60 text-rose-200">🚦 ${st.lightsCount} ta svetofor · ${fmtDuration(st.secLights)}</span>`);
         if (st.secDwellB > 0) pills.push(`<span class="px-2 py-0.5 rounded-md bg-amber-950/70 border border-amber-700/60 text-amber-200">B kutish: ${fmtDuration(st.secDwellB)}</span>`);
+        $("tlPlacedBadge").textContent = `${st.lightsCount} ta`;
         if (st.secRet > 0) pills.push(`<span class="px-2 py-0.5 rounded-md bg-emerald-950/70 border border-emerald-700/60 text-emerald-200">B→A: ${fmtDist(st.distRet)} · ${fmtDuration(st.secRet)}</span>`);
         if (st.secFinishMove > 0) pills.push(`<span class="px-2 py-0.5 rounded-md bg-purple-950/70 border border-purple-700/60 text-purple-200">→F: ${fmtDist(st.distFinish)} · ${fmtDuration(st.secFinishMove)}</span>`);
         if (st.secFinishHold > 0) pills.push(`<span class="px-2 py-0.5 rounded-md bg-purple-950/70 border border-purple-700/60 text-purple-200">F kutish: ${fmtDuration(st.secFinishHold)}</span>`);
@@ -1132,6 +1313,8 @@
             state.holdEndSec = Number(r.holdEndSec) || 0;
             state.jitterM = Number(r.jitterM) || 0;
             state.varPct = Number(r.varPct) || 0;
+            state.tlCount = Math.max(0, Math.min(20, Number(r.tlCount) || 0));
+            state.tlWaitSec = Math.max(5, Math.min(120, Number(r.tlWaitSec) || 25));
             state.afterFinish = Boolean(r.afterFinish);
             state.finishCoord = Array.isArray(r.finishCoord) ? [...r.finishCoord] : null;
             state.finishHoldMin = Number(r.finishHoldMin ?? 1);
@@ -1168,6 +1351,8 @@
         $("holdEndInput").value = state.holdEndSec;
         $("jitterInput").value = state.jitterM;
         $("varPctInput").value = state.varPct;
+        $("tlCountInput").value = state.tlCount;
+        $("tlWaitInput").value = state.tlWaitSec;
         $("afterFinishToggle").checked = state.afterFinish;
         $("afterFinishPanel").classList.toggle("hidden", !state.afterFinish);
         $("finishCoordInput").value = state.finishCoord ? `${state.finishCoord[0]}, ${state.finishCoord[1]}` : "";
@@ -1194,6 +1379,7 @@
       const PHASE_LABELS = {
         start: ["Boshida kutish", "bg-slate-800 text-slate-200 border-slate-600", ""],
         out: ["A → B yurmoqda", "bg-sky-950 text-sky-200 border-sky-600", ""],
+        light: ["🚦 Svetofor", "bg-rose-950 text-rose-200 border-rose-600", "light"],
         dwell: ["B nuqtada kutmoqda", "bg-amber-950 text-amber-200 border-amber-600", "dwell"],
         ret: ["B → A qaytmoqda", "bg-emerald-950 text-emerald-200 border-emerald-600", "ret"],
         end: ["Oxirida kutish", "bg-slate-800 text-slate-200 border-slate-600", ""],
@@ -1228,7 +1414,12 @@
         $("playInstantSpeed").textContent = `Tezlik: ${sample.speedKmh.toFixed(1)} km/soat`;
 
         const ph = PHASE_LABELS[sample.phase] || PHASE_LABELS.out;
-        $("playPhaseBadge").textContent = ph[0];
+        const badgeText = (sample.phase === "light" && sample.meta)
+          ? `🚦 ${sample.meta}`
+          : ((sample.phase === "after" || sample.phase === "dwell" || sample.phase === "start" || sample.phase === "end") && sample.meta && sample.speedKmh < 0.05
+            ? `${ph[0]} · ${sample.meta}`
+            : ph[0]);
+        $("playPhaseBadge").textContent = badgeText;
         $("playPhaseBadge").className = `px-2 py-1 rounded-md text-[10px] font-semibold border ${ph[1]}`;
 
         const iconHtml = `<div class="sim-dot ${ph[2]}"></div>`;
@@ -1471,6 +1662,17 @@
         e.target.value = state.jitterM;
         rebuildAll(false);
       });
+      $("tlCountInput").addEventListener("change", e => {
+        state.tlCount = Math.max(0, Math.min(20, Math.round(Number(e.target.value) || 0)));
+        e.target.value = state.tlCount;
+        rebuildAll(false);
+      });
+      $("tlWaitInput").addEventListener("change", e => {
+        state.tlWaitSec = Math.max(5, Math.min(120, Math.round(Number(e.target.value) || 25)));
+        e.target.value = state.tlWaitSec;
+        rebuildAll(false);
+      });
+
       $("varPctInput").addEventListener("change", e => {
         state.varPct = Math.max(0, Math.min(25, Number(e.target.value) || 0));
         e.target.value = state.varPct;
@@ -1539,6 +1741,8 @@
           holdEndSec: state.holdEndSec,
           jitterM: state.jitterM,
           varPct: state.varPct,
+          tlCount: state.tlCount,
+          tlWaitSec: state.tlWaitSec,
           afterFinish: state.afterFinish,
           finishCoord: state.finishCoord ? [...state.finishCoord] : null,
           finishHoldMin: state.finishHoldMin,
