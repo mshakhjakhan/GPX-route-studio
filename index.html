@@ -116,6 +116,9 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2">
+        <button id="btnLayerToggle" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
+          Sun’iy yo‘ldosh
+        </button>
         <button id="btnMapTheme" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition">
           Tungi xarita: Yoqilgan
         </button>
@@ -369,6 +372,7 @@
         varPct: 0,
         loop: false,
         darkMap: true,
+        mapLayer: "osm",       // "osm" | "satellite"
         track: [],             // [{lat, lon, t, speedKmh}]
         gpxXml: "",
         savedRoutes: [],
@@ -478,12 +482,24 @@
           .replace(/"/g, "&quot;");
       }
 
-      // --- Leaflet Map Init ---
+      // --- Leaflet Map Init (OpenStreetMap + Satellite) ---
       const map = L.map("map", { zoomControl: true }).setView(INITIAL_WPS[0], 17);
-      L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
-        attribution: "Tiles &copy; Esri | ArcGIS World Street Map",
+      const osmLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "&copy; OpenStreetMap contributors",
         maxZoom: 19
       }).addTo(map);
+      const satLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Tiles &copy; Esri World Imagery",
+        maxZoom: 19
+      });
+
+      function applyMapVisualState() {
+        const isSat = state.mapLayer === "satellite";
+        $("mapWrap").classList.toggle("map-dark", !isSat && state.darkMap);
+        $("btnLayerToggle").textContent = isSat ? "OpenStreetMap" : "Sun’iy yo‘ldosh";
+        $("btnMapTheme").classList.toggle("opacity-40", isSat);
+        $("btnMapTheme").disabled = isSat;
+      }
 
       let wpMarkers = [];
       let routeLine = null;
@@ -984,10 +1000,25 @@
         );
       });
 
+      $("btnLayerToggle").addEventListener("click", () => {
+        if (state.mapLayer === "osm") {
+          map.removeLayer(osmLayer);
+          satLayer.addTo(map);
+          state.mapLayer = "satellite";
+          showToast("Sun’iy yo‘ldosh (Satellite) yoqildi");
+        } else {
+          map.removeLayer(satLayer);
+          osmLayer.addTo(map);
+          state.mapLayer = "osm";
+          showToast("OpenStreetMap yoqildi");
+        }
+        applyMapVisualState();
+      });
+
       $("btnMapTheme").addEventListener("click", () => {
         state.darkMap = !state.darkMap;
-        $("mapWrap").classList.toggle("map-dark", state.darkMap);
         $("btnMapTheme").textContent = state.darkMap ? "Tungi xarita: Yoqilgan" : "Tungi xarita: O‘chiq";
+        applyMapVisualState();
       });
 
       $("btnAddCoord").addEventListener("click", () => {
@@ -1243,6 +1274,7 @@
       loadSaved();
       renderSavedList();
       syncInputsFromState();
+      applyMapVisualState();
       rebuildAll(true);
     })();
   </script>
